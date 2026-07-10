@@ -2,6 +2,8 @@ import logging
 from flask import Flask, request, redirect, jsonify
 import secrets
 import string
+import jwt
+import datetime
 
 # Set up detailed logging
 logging.basicConfig(filename='app.log', level=logging.INFO, format='%(asctime)s - SERVER - %(levelname)s - %(message)s')
@@ -17,8 +19,9 @@ CLIENTS = {
     }
 }
 
+JWT_SECRET = "super-secret-jwt-key"
+
 AUTH_CODES = {}
-ACCESS_TOKENS = {}
 
 def generate_random_string(length=32):
     chars = string.ascii_letters + string.digits
@@ -82,16 +85,15 @@ def token():
     # Code is valid, remove it (codes are one-time use)
     del AUTH_CODES[code]
     
-    # 3. Generate Access Token
-    access_token = generate_random_string()
-    
-    # Store token (in a real app, tie this to a specific user)
-    ACCESS_TOKENS[access_token] = {
+    # 3. Generate Access Token (JWT)
+    payload = {
         "client_id": client_id,
-        "user_id": "user_123" # Mock user
+        "user_id": "user_123", # Mock user
+        "exp": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
     }
+    access_token = jwt.encode(payload, JWT_SECRET, algorithm="HS256")
     
-    logger.info(f"[TOKEN] Generated Access Token: '{access_token}'. Sending to client...")
+    logger.info(f"[TOKEN] Generated Access Token (JWT). Sending to client...")
     
     return jsonify({
         "access_token": access_token,
@@ -112,12 +114,16 @@ def get_user():
     token = auth_header.split(" ")[1]
     
     # 2. Validate token
-    if token not in ACCESS_TOKENS:
-        logger.error(f"[API] Rejected: Invalid access token '{token}'")
+    try:
+        user_info = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    except jwt.ExpiredSignatureError:
+        logger.error(f"[API] Rejected: Expired access token")
+        return jsonify({"error": "token_expired"}), 401
+    except jwt.InvalidTokenError:
+        logger.error(f"[API] Rejected: Invalid access token")
         return jsonify({"error": "invalid_token"}), 401
         
     # 3. Return protected resource data
-    user_info = ACCESS_TOKENS[token]
     
     logger.info(f"[API] Token validated for user_id: '{user_info['user_id']}'. Returning user data.")
     

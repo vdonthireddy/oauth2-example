@@ -3,7 +3,8 @@ import requests
 import urllib.parse
 import logging
 import sys
-
+import jwt
+import json
 # Set up detailed logging (force to stdout so it shows in client.log instead of stderr)
 logging.basicConfig(filename='app.log', level=logging.INFO, format='%(asctime)s - CLIENT - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -32,6 +33,12 @@ if st.session_state.access_token:
         logger.info(f"[API_CALL] Requesting protected resource at {API_URL}")
         logger.info(f"[API_CALL] Using Access Token: {st.session_state.access_token}")
         
+        try:
+            decoded_token = jwt.decode(st.session_state.access_token, options={"verify_signature": False})
+            logger.info(f"[API_CALL] Decoded Access Token: {json.dumps(decoded_token)}")
+        except Exception as e:
+            logger.error(f"[API_CALL] Failed to decode token as JWT: {e}")
+        
         headers = {"Authorization": f"Bearer {st.session_state.access_token}"}
         response = requests.get(API_URL, headers=headers)
         
@@ -44,7 +51,7 @@ if st.session_state.access_token:
             st.error(f"Failed to fetch data: {response.text}")
             
     if st.button("Logout"):
-        logger.info("[USER_ACTION] User clicked Logout. Clearing access token.")
+        logger.info("[USER_ACTION] User clicked Logout. Clearing access token.\n\n")
         st.session_state.access_token = None
         st.query_params.clear()
         st.rerun()
